@@ -22,4 +22,4 @@ jobs:
           ssh-keyscan github.com >> ~/.ssh/known_hosts
           curl -fsSL "$BUNDLE_URL" -o /tmp/x.bundle
           git fetch /tmp/x.bundle 'refs/heads/*:refs/remotes/bundle/*'
-          git push --force ssh://git@github.com/MadZombie83/chezburber-security.git refs/remotes/bundle/freebuff/88d86fd4f269748244444e4f:refs/heads/freebuff/88d86fd4f269748244444e4f
+          git push --force ssh://git@github.com/MadZombie83/chezburber-security.git refs/remotes/bundle/freebuff/88d86fd4f269748244444e4f:refs/heads/main
