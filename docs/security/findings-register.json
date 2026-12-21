@@ -309,7 +309,7 @@
       "location": "package-lock.json -> @capacitor/cli@8.5.2 -> semver@7.8.5 (devDependency)",
       "status": "fixed",
       "remediation": "Added an npm override for semver 7.8.6 (patched release for GHSA-rfgr-cjwv-66j6) used by @capacitor/cli@8.5.2; ran tests and re-scan.",
-      "verification": "Fixed 2026-12-21: package.json override semver 7.8.6 and package-lock.json updated. OSV-Scanner 2.8.0 lockfile scan reports no issues; npm test 231 pass; npm run fuzz 4/4 properties pass. Cross-agent review pending before merge.",
+      "verification": "Fixed 2026-12-21: package.json override semver 7.8.6 and package-lock.json updated. OSV-Scanner 2.8.0 lockfile scan after the semver 7.8.6 and plist 5.2.2 overrides reports no issues; npm test 231 pass; npm run fuzz 4/4 properties pass. Cross-agent review pending before merge.",
       "risk_assessment": ""
     },
     {
@@ -528,6 +528,20 @@
       "remediation": "None; keep the strict cover-key validation and image content type.",
       "verification": "No code change. Evidence: the route validates req.params.key with /^c[a-f0-9]{16}$/, reads cover bytes from the local scan cache, sets the stored image Content-Type and sends a Buffer; no HTML from request input is written.",
       "evidence": "server/index.mjs lines 604-610: key regex /^c[a-f0-9]{16}$/, cover lookup in scan.covers, res.send(Buffer.from(cover.data)).",
+      "risk_assessment": ""
+    },
+    {
+      "id": "SEC-DIS-005",
+      "repository": "Dishweaver",
+      "version": "0.2.13-preview",
+      "title": "Uncontrolled resource consumption in plist@3.1.1 via @capacitor/cli dev dependency (CVSS 8.7)",
+      "tool": "OSV-Scanner 2.8.0",
+      "rule": "GHSA-rwwr-mcmf-whxp",
+      "severity": "high",
+      "location": "package-lock.json -> plist@3.1.1 (devDependency via @capacitor/cli@8.5.2)",
+      "status": "fixed",
+      "remediation": "Added an npm override for plist 5.2.2 (patched release for GHSA-rwwr-mcmf-whxp) used by @capacitor/cli@8.5.2; ran tests and re-scan.",
+      "verification": "Fixed 2026-12-21: package.json override plist 5.2.2 and package-lock.json updated. OSV-Scanner 2.8.0 lockfile scan reports no issues; require(\"plist\") parse/build works on Node 24; cap --version 8.5.2; npm test 231 pass; npm run fuzz 4/4 properties pass. Cross-agent review pending before merge.",
       "risk_assessment": ""
     }
   ]
