@@ -1,0 +1,88 @@
+name: "Reusable: OWASP ZAP active scan (isolated test environment ONLY)"
+
+# Active scanning sends attack traffic. It is allowed ONLY against the
+# isolated test environment with synthetic data. Never call this workflow from
+# a push, pull_request or release workflow, and never point it at production.
+# Call it from a workflow_dispatch job protected by the GitHub Environment
+# named "isolated-test" (required reviewers). The zap-guard.mjs script refuses
+# production hosts and any host that is not listed as the isolated test host.
+
+on:
+  workflow_call:
+    inputs:
+      target-url:
+        description: "Isolated test environment URL (must be listed in ZAP_ISOLATED_TEST_HOSTS in the lock file)"
+        type: string
+        required: true
+      start-command:
+        description: "Optional command to start the isolated test server (leave empty to scan an already running isolated environment)"
+        type: string
+        default: ""
+      setup-command:
+        description: "Optional setup command before start-command"
+        type: string
+        default: ""
+      working-directory:
+        description: "Directory for setup-command and start-command"
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  zap-active:
+    name: ZAP active scan (isolated test environment)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: isolated-test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare isolated test environment (synthetic data only)
+        if: inputs.setup-command != ''
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          SETUP_COMMAND: ${{ inputs.setup-command }}
+        run: bash -c "$SETUP_COMMAND"
+
+      - name: Start isolated test server (when configured)
+        if: inputs.start-command != ''
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          START_COMMAND: ${{ inputs.start-command }}
+        run: |
+          set -euo pipefail
+          nohup bash -c "$START_COMMAND" > "$GITHUB_WORKSPACE/zap-active-test-server.log" 2>&1 &
+          echo $! > "$GITHUB_WORKSPACE/zap-active-test-server.pid"
+          sleep 5
+
+      - name: Active scan via pinned ZAP image (guard enforced)
+        shell: bash
+        env:
+          ZAP_ISOLATED_TEST_ENV: "1"
+          TARGET_URL: ${{ inputs.target-url }}
+        run: bash scripts/security/run-zap-active.sh "$TARGET_URL" --i-understand-active-scan
+
+      - name: Stop isolated test server and upload redacted reports
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$GITHUB_WORKSPACE/zap-active-test-server.pid" ]; then
+            kill "$(cat "$GITHUB_WORKSPACE/zap-active-test-server.pid")" 2>/dev/null || true
+          fi
+
+      - name: Upload redacted ZAP active scan reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-active-report
+          path: |
+            security-reports/zap-active.*
+          if-no-files-found: ignore
+          retention-days: 30

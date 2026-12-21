@@ -1,0 +1,134 @@
+name: "Reusable: OWASP ZAP baseline scan (isolated test target only)"
+
+on:
+  workflow_call:
+    inputs:
+      target-url:
+        description: "Loopback URL of the test server started by this job (never production)"
+        type: string
+        default: "http://127.0.0.1:3000/"
+      start-command:
+        description: "Shell command that starts the test server with synthetic/demo data and stays in the foreground"
+        type: string
+        required: true
+      setup-command:
+        description: "Optional shell command to install/build before the test server starts"
+        type: string
+        default: ""
+      working-directory:
+        description: "Directory for setup-command and start-command (tool scripts stay at the repo root)"
+        type: string
+        default: "."
+      node-version:
+        description: "Optional Node.js version to install before setup"
+        type: string
+        default: ""
+      python-version:
+        description: "Optional Python version to install before setup"
+        type: string
+        default: ""
+      dotnet-version:
+        description: "Optional .NET SDK version to install before setup"
+        type: string
+        default: ""
+      wait-seconds:
+        description: "Seconds to wait for the loopback test server to answer"
+        type: number
+        default: 90
+
+permissions:
+  contents: read
+
+jobs:
+  zap-baseline:
+    name: ZAP baseline (loopback test server)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js (when requested)
+        if: inputs.node-version != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Set up Python (when requested)
+        if: inputs.python-version != ''
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Set up .NET (when requested)
+        if: inputs.dotnet-version != ''
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Pre-flight check (lock file + Docker for ZAP)
+        env:
+          REQUIRE_DOCKER: "1"
+        run: bash scripts/security/run-tools-check.sh
+
+      - name: Prepare test server (synthetic/demo data only)
+        if: inputs.setup-command != ''
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          SETUP_COMMAND: ${{ inputs.setup-command }}
+        run: bash -c "$SETUP_COMMAND"
+
+      - name: Start isolated loopback test server
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          START_COMMAND: ${{ inputs.start-command }}
+          TARGET_URL: ${{ inputs.target-url }}
+          WAIT_SECONDS: ${{ inputs.wait-seconds }}
+        run: |
+          set -euo pipefail
+          case "$TARGET_URL" in
+            http://127.0.0.1:*|http://localhost:*|http://\[::1\]:*) ;;
+            *) echo "REFUSED: the ZAP baseline workflow only starts and scans loopback test servers."; exit 1 ;;
+          esac
+          nohup bash -c "$START_COMMAND" > "$GITHUB_WORKSPACE/zap-test-server.log" 2>&1 &
+          echo $! > "$GITHUB_WORKSPACE/zap-test-server.pid"
+          for i in $(seq 1 "$WAIT_SECONDS"); do
+            if curl -fsS -o /dev/null "$TARGET_URL" 2>/dev/null; then
+              echo "test server is ready at $TARGET_URL"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "test server did not answer at $TARGET_URL within ${WAIT_SECONDS}s"
+          tail -n 60 "$GITHUB_WORKSPACE/zap-test-server.log" || true
+          exit 1
+
+      - name: Run OWASP ZAP baseline scan (pinned image digest)
+        shell: bash
+        env:
+          TARGET_URL: ${{ inputs.target-url }}
+        run: bash scripts/security/run-zap-baseline.sh "$TARGET_URL"
+
+      - name: Stop test server and upload ZAP reports
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$GITHUB_WORKSPACE/zap-test-server.pid" ]; then
+            kill "$(cat "$GITHUB_WORKSPACE/zap-test-server.pid")" 2>/dev/null || true
+          fi
+        # report upload uses a separate step below so it also runs after a failure
+
+      - name: Upload redacted ZAP baseline reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-baseline-report
+          path: |
+            security-reports/zap-baseline.*
+            zap-test-server.log
+          if-no-files-found: ignore
+          retention-days: 30

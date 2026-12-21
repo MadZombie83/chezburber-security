@@ -1,0 +1,58 @@
+name: "Reusable: Semgrep Community Edition static analysis"
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: "Repository directory that holds scripts/security and docs/security"
+        type: string
+        default: "."
+      extra-args:
+        description: "Optional extra semgrep arguments (free community rules only)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep CE (free rules)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python for Semgrep CE
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Semgrep CE (wheel checksum verified)
+        run: bash scripts/security/install-tools.sh --tool semgrep
+        working-directory: ${{ inputs.working-directory }}
+
+      - name: Run Semgrep CE with community rulesets
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          if [ -n "${{ inputs.extra-args }}" ]; then
+            bash scripts/security/run-semgrep.sh ${{ inputs.extra-args }}
+          else
+            bash scripts/security/run-semgrep.sh
+          fi
+
+      - name: Upload redacted Semgrep SARIF report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep-report
+          path: |
+            ${{ inputs.working-directory }}/security-reports/semgrep.sarif
+            ${{ inputs.working-directory }}/security-reports/semgrep.log
+            ${{ inputs.working-directory }}/security-reports/semgrep-summary.json
+          if-no-files-found: ignore
+          retention-days: 30

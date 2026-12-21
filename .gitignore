@@ -1,0 +1,6 @@
+# Cloned repository checkouts used while updating the studio repositories
+repos/
+# Local security tools, caches and generated reports
+.security-tools/
+security-reports/
+node_modules/
